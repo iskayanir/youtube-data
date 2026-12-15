@@ -93,6 +93,7 @@ def insert_data_yt_to_forcast(myTimer: func.TimerRequest) -> None:
 
 @app.timer_trigger(
         schedule="0 0 */2 * * *", # כל שעתיים
+        # schedule="0 */120  * * * *", 
         arg_name="myTimer", 
         run_on_startup=False,
               use_monitor=False) 

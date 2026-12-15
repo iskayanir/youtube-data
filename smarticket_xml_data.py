@@ -93,12 +93,21 @@ def read_forcast_2027(SERVICE_ACCOUNT_INFO, SCOPES, USER_TO_IMPERSONATE, FILE_ID
     if 'סוג פעילות' in df.columns:
         df['סוג פעילות'] = df['סוג פעילות'].astype(str).str.strip()
 
-    # סינון הנתונים
-    target_types = [
-    "אירוע בבית אבי חי",
-    "אירוע/פעילות מחוץ לבית אבי חי",
-    ]
-    filtered_df = df[df["סוג פעילות"].isin(target_types)].copy()
+    # # סינון הנתונים
+    # target_types = [
+    # "אירוע בבית אבי חי",
+    # "אירוע/פעילות מחוץ לבית אבי חי",
+    # ]
+    # filtered_df = df[df["סוג פעילות"].isin(target_types)].copy()
+
+    # סינון לפי קוד אירוע לאתר: רק שורות עם ערך ממשי (לא ריק ולא NaN)
+    event_code_col = "קוד אירוע לאתר"
+    if event_code_col in df.columns:
+        event_codes = df[event_code_col].fillna("").astype(str).str.strip()
+        df[event_code_col] = event_codes
+        filtered_df = df[event_codes.ne("") & event_codes.str.lower().ne("nan")].copy()
+    else:
+        filtered_df = df.copy()
 
     if 'תאריך האירוע /השידור' in filtered_df.columns:
         filtered_df['תאריך האירוע /השידור'] = filtered_df['תאריך האירוע /השידור'].astype('object')
@@ -106,73 +115,6 @@ def read_forcast_2027(SERVICE_ACCOUNT_INFO, SCOPES, USER_TO_IMPERSONATE, FILE_ID
 
     return filtered_df
 
-
-def update_forecast_in_google_sheets(forcast_df, FILE_ID_FORCAST_2027, SERVICE_ACCOUNT_INFO, SCOPES, USER_TO_IMPERSONATE):
-    # 1. חיבור באמצעות התחזות
-    gc = get_authorized_gspread(SERVICE_ACCOUNT_INFO, SCOPES, USER_TO_IMPERSONATE)
-    sh = gc.open_by_key(FILE_ID_FORCAST_2027)
-    worksheet = sh.get_worksheet(0)
-
-    data = worksheet.get_all_values()
-    # data = get_all_values_with_links(worksheet)
-    if not data or len(data) < 2:
-        logging.info("Error: No data in sheet.")
-        return
-
-    # שליפת הכותרות (שורה שנייה בקובץ, אינדקס 1)
-    headers = [str(h).strip().replace('\n', ' ') for h in data[1]]
-
-    # זיהוי עמודת מפתח בגוגל שיטס
-    yt_col_idx = next((i for i, h in enumerate(headers) if 'לינק ל-Youtube' in h), None)
-
-    if yt_col_idx is None:
-        logging.info("Error: 'לינק ל-Youtube' column not found in the header row!")
-        return
-
-    # רשימת העמודות לעדכון בגוגל שיטס
-    target_columns = [
-        "כמות צפיות:"
-    ]
-
-    # מיפוי האינדקסים של העמודות לעדכון בגוגל שיטס
-    col_indices = {col: headers.index(col) + 1 for col in target_columns if col in headers}
-    updates_count = 0
-
-    for _, row in forcast_df.iterrows():
-        # בדיקה איך קוראים לעמודה ב-DataFrame (תומך בשני השמות)
-        df_yt_col_name = 'לינק ל-Youtube' if 'לינק ל-Youtube' in row else 'לינק ליוטיוב'
-
-        # שליפת הלינק מה-DataFrame
-        yt_link_df = str(row.get(df_yt_col_name, '')).strip()
-
-        # דילוג על שורות ללא לינק תקין
-        if yt_link_df in ('', 'nan', 'None', 'X') or pd.isna(row.get(df_yt_col_name)):
-            continue
-
-        # חיפוש הלינק בשורות של הגוגל שיטס (מתחילים משורה 3)
-        for r_idx, sheet_row in enumerate(data[2:], start=3):
-            # מוודאים שהשורה מספיק ארוכה
-            if len(sheet_row) > yt_col_idx:
-                sheet_yt_link = str(sheet_row[yt_col_idx]).strip()
-            else:
-                sheet_yt_link = ""
-
-            # השוואה בין הלינק מה-DataFrame ללינק בגוגל שיטס
-            if sheet_yt_link == yt_link_df:
-                logging.info(f"Match found on row {r_idx}! Link: {yt_link_df}")
-
-                # עדכון העמודות הרלוונטיות
-                for col_name in target_columns:
-                    if col_name in row and col_name in col_indices and pd.notna(row[col_name]):
-                        val = str(row[col_name])
-                        c_idx = col_indices[col_name]
-                        # עדכון התא הספציפי בגוגל שיטס
-                        worksheet.update_cell(r_idx, c_idx, val)
-
-                updates_count += 1
-                break
-
-    logging.info(f"Update complete! Updated {updates_count} rows in Google Sheets.")
 
 
 def get_tickets_df_xml(date_from, date_to, token: str | None = None) -> pd.DataFrame:
