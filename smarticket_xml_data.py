@@ -111,6 +111,23 @@ def read_forcast_2027(SERVICE_ACCOUNT_INFO, SCOPES, USER_TO_IMPERSONATE, FILE_ID
 
     if 'תאריך האירוע /השידור' in filtered_df.columns:
         filtered_df['תאריך האירוע /השידור'] = filtered_df['תאריך האירוע /השידור'].astype('object')
+    ticket_cols = [
+        "מכסת כרטיסים",
+        "כרטיסים שניקנו",
+        "כרטיסים שמורים",
+        "כרטיסים שתוקפו",
+    ]
+    for col in ticket_cols:
+        if col in filtered_df.columns:
+            # מנקים פסיקים/רווחים אם יש וממירים ל-Int64 תומך ערכים חסרים
+            cleaned = (
+                filtered_df[col]
+                .astype(str)
+                .str.replace(",", "", regex=False)
+                .str.strip()
+            )
+            numeric_vals = pd.to_numeric(cleaned, errors="coerce")
+            filtered_df[col] = numeric_vals.round().astype("Int64")
 
 
     return filtered_df
@@ -158,8 +175,13 @@ def get_tickets_df_xml(date_from, date_to, token: str | None = None) -> pd.DataF
       df_tickets["start"], format="%d/%m/%Y %H:%M", errors="coerce"
   )
 
-  mask_start = (df_tickets["start_dt"] >= date_from) & (
-      df_tickets["start_dt"] <= f"{date_to} 23:59:59"
+  # mask_start = (df_tickets["start_dt"] >= date_from) & (
+  #     df_tickets["start_dt"] <= f"{date_to} 23:59:59"
+  # )
+  start_bound = pd.to_datetime(date_from)
+  end_bound = pd.to_datetime(f"{date_to} 23:59:59")
+  mask_start = (df_tickets["start_dt"] >= start_bound) & (
+      df_tickets["start_dt"] <= end_bound
   )
 
   if "end" in df_tickets.columns:
@@ -201,6 +223,24 @@ def update_ticket_stats(
   """
   updated_forcast = forcast.copy()
   empty_not_found = pd.DataFrame(columns=updated_forcast.columns)
+
+  target_ticket_cols = [
+      "מכסת כרטיסים",
+      "כרטיסים שמורים",
+      "כרטיסים שניקנו",
+      "כרטיסים שתוקפו",
+  ]
+  for col in target_ticket_cols:
+    if col in updated_forcast.columns:
+      cleaned = (
+          updated_forcast[col]
+          .astype(str)
+          .str.replace(",", "", regex=False)
+          .str.strip()
+      )
+      updated_forcast[col] = (
+          pd.to_numeric(cleaned, errors="coerce").round().astype("Int64")
+      )
 
   if updated_forcast.empty or xml_df is None or xml_df.empty:
     logging.warning(
@@ -246,6 +286,39 @@ def update_ticket_stats(
 
     event_key = code_str
 
+    # if event_key in xml_lookup.index:
+      
+    #   xml_row = xml_lookup.loc[event_key]
+
+    #   quota = pd.to_numeric(
+    #       xml_row.get("system_available_tickets_counter"), errors="coerce"
+    #   )
+    #   active = pd.to_numeric(
+    #       xml_row.get("active_tickets_count"), errors="coerce"
+    #   )
+    #   reserved = pd.to_numeric(
+    #       xml_row.get("reserved_tickets_count"), errors="coerce"
+    #   )
+    #   entered = pd.to_numeric(
+    #       xml_row.get("entered_tickets_count"), errors="coerce"
+    #   )
+
+    #   if pd.notna(quota):
+    #     updated_forcast.at[index, "מכסת כרטיסים"] = quota
+
+    #   if pd.notna(reserved):
+    #     updated_forcast.at[index, "כרטיסים שמורים"] = reserved
+
+    #   if pd.notna(active) and pd.notna(reserved):
+    #     updated_forcast.at[index, "כרטיסים שניקנו"] = active - reserved
+    #   elif pd.notna(active):
+    #     updated_forcast.at[index, "כרטיסים שניקנו"] = active
+
+    #   if pd.notna(entered):
+    #     updated_forcast.at[index, "כרטיסים שתוקפו"] = entered
+
+    #   updated_count += 1
+    #   logging.info(f"Updated row {index} (event id: {event_key})")
     if event_key in xml_lookup.index:
       xml_row = xml_lookup.loc[event_key]
 
@@ -263,18 +336,20 @@ def update_ticket_stats(
       )
 
       if pd.notna(quota):
-        updated_forcast.at[index, "מכסת כרטיסים"] = quota
+        updated_forcast.at[index, "מכסת כרטיסים"] = int(round(quota))
 
       if pd.notna(reserved):
-        updated_forcast.at[index, "כרטיסים שמורים"] = reserved
+        updated_forcast.at[index, "כרטיסים שמורים"] = int(round(reserved))
 
       if pd.notna(active) and pd.notna(reserved):
-        updated_forcast.at[index, "כרטיסים שניקנו"] = active - reserved
+        updated_forcast.at[index, "כרטיסים שניקנו"] = int(
+            round(active - reserved)
+        )
       elif pd.notna(active):
-        updated_forcast.at[index, "כרטיסים שניקנו"] = active
+        updated_forcast.at[index, "כרטיסים שניקנו"] = int(round(active))
 
       if pd.notna(entered):
-        updated_forcast.at[index, "כרטיסים שתוקפו"] = entered
+        updated_forcast.at[index, "כרטיסים שתוקפו"] = int(round(entered))
 
       updated_count += 1
       logging.info(f"Updated row {index} (event id: {event_key})")

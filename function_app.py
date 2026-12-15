@@ -93,7 +93,7 @@ def insert_data_yt_to_forcast(myTimer: func.TimerRequest) -> None:
 
 @app.timer_trigger(
         schedule="0 0 */2 * * *", # כל שעתיים
-        # schedule="0 */120  * * * *", 
+        # schedule="0 */5  * * * *", 
         arg_name="myTimer", 
         run_on_startup=False,
               use_monitor=False) 
@@ -103,7 +103,7 @@ def insert_smarticket_xml(myTimer: func.TimerRequest) -> None:
         
         logging.info('Python timer trigger function executed successfully.')
     except Exception as e:
-        logging.exception(f"mainn failed with error: {e}")
+        logging.exception(f"import_data_xml failed with error: {e}")
         html_body = f"""
             <html>
                 <body dir="rtl" style="font-family: Arial; direction: rtl;">
