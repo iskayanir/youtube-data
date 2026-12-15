@@ -11,3 +11,7 @@ google-api-python-client
 
 gspread
 
+
+xmltodict
+google-auth
+numpy
