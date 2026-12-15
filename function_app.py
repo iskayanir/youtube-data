@@ -14,44 +14,44 @@ import logging
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
-def send_error(html_body):
-    SENDER = os.environ["SENDER"]
-    DEVELOPER = os.environ["DEVELOPER"]
-    SUPERVISOR = os.environ["SUPERVISOR"]
-    PASSWORD_BAC = os.environ["PASSWORD_BAC"]
-    # כתובות נמענים
-    receivers = [DEVELOPER, SUPERVISOR]
-    # receivers = [DEVELOPER, SENDER]
+# def send_error(html_body):
+#     SENDER = os.environ["SENDER"]
+#     DEVELOPER = os.environ["DEVELOPER"]
+#     SUPERVISOR = os.environ["SUPERVISOR"]
+#     PASSWORD_BAC = os.environ["PASSWORD_BAC"]
+#     # כתובות נמענים
+#     receivers = [DEVELOPER, SUPERVISOR]
+#     # receivers = [DEVELOPER, SENDER]
 
-    # יצירת ההודעה
-    msg = MIMEMultipart("alternative")
+#     # יצירת ההודעה
+#     msg = MIMEMultipart("alternative")
 
-    msg["Subject"] = f"ALERT: forcast Auto"
-    msg["From"] = SENDER
-    msg["To"] = ", ".join(receivers)
+#     msg["Subject"] = f"ALERT: forcast Auto"
+#     msg["From"] = SENDER
+#     msg["To"] = ", ".join(receivers)
     
-    # html_body = f"""
-    # <html>
-    #     <body dir="rtl" style="font-family: Arial; direction: rtl;">
-    #     <p><br><br>
-    #     התראה: שגיאה בתהליך הכנת הדוח
-    #     <br><br>
-    #     <br>
+#     # html_body = f"""
+#     # <html>
+#     #     <body dir="rtl" style="font-family: Arial; direction: rtl;">
+#     #     <p><br><br>
+#     #     התראה: שגיאה בתהליך הכנת הדוח
+#     #     <br><br>
+#     #     <br>
         
-    #     </p>
-    #     </body>
-    # </html>
-    # """
+#     #     </p>
+#     #     </body>
+#     # </html>
+#     # """
 
-    msg.attach(MIMEText(html_body, "html"))
+#     msg.attach(MIMEText(html_body, "html"))
 
-    # שליחת המייל דרך Gmail
-    server = smtplib.SMTP("smtp.gmail.com", 587)
-    server.starttls()
-    server.login(SENDER, PASSWORD_BAC)
-    server.sendmail(SENDER, receivers, msg.as_string())
-    server.quit()
-    logging.info("Email sent - error in report .")
+#     # שליחת המייל דרך Gmail
+#     server = smtplib.SMTP("smtp.gmail.com", 587)
+#     server.starttls()
+#     server.login(SENDER, PASSWORD_BAC)
+#     server.sendmail(SENDER, receivers, msg.as_string())
+#     server.quit()
+#     logging.info("Email sent - error in report .")
 
 def send_email_notification(
     html_body: str,
@@ -76,6 +76,7 @@ def send_email_notification(
 
   if is_error:
     raw_receivers = [developer, supervisor]
+    # raw_receivers = [developer, sender]
   else:
     raw_receivers = [developer, sender]
 
@@ -103,7 +104,7 @@ def send_email_notification(
 
 @app.timer_trigger(
         schedule="0 0 0 * * *",
-        # schedule="0 */120  * * * *", 
+        # schedule="0 */5  * * * *", 
         # schedule="0 0 */2 * * *",
                    arg_name="myTimer", run_on_startup=False,
               use_monitor=False) 
@@ -127,21 +128,6 @@ def insert_data_yt_to_forcast(myTimer: func.TimerRequest) -> None:
         logging.info('Python timer trigger function executed successfully.')
     except Exception as e:
         logging.exception(f"mainn failed with error: {e}")
-        html_body = f"""
-            <html>
-                <body dir="rtl" style="font-family: Arial; direction: rtl;">
-                <p><br><br>
-                    alert: error in forcast automation - youtube
-                    error:
-                     {e}
-                <br><br>
-                <br>
-                
-                </p>
-                </body>
-            </html>
-            """
-        # send_error(html_body)
         # כשיש שגיאה -> שולח ל-DEVELOPER ו-SUPERVISOR
         error_html = f"""
               <html>
@@ -191,21 +177,7 @@ def insert_smarticket_xml(myTimer: func.TimerRequest) -> None:
         logging.info('Python timer trigger function executed successfully.')
     except Exception as e:
         logging.exception(f"import_data_xml failed with error: {e}")
-        html_body = f"""
-            <html>
-                <body dir="rtl" style="font-family: Arial; direction: rtl;">
-                <p><br><br>
-                    alert: error in forcast automation - tickets
-                    error:
-                        {e}
-                <br><br>
-                <br>
-                
-                </p>
-                </body>
-            </html>
-            """
-        # send_error(html_body)
+     
         error_html = f"""
         <html>
             <body dir="ltr" style="font-family: Arial, sans-serif; direction: ltr;">

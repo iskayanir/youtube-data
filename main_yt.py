@@ -76,10 +76,12 @@ def get_youtube_video_stats(video_id, API_KEY_YOUTUBE):
         response.raise_for_status()
         data = response.json()
 
-        if "items" in data and len(data) > 0:
+        # if "items" in data and len(data) > 0:
+        if "items" in data and len(data["items"]) > 0:
             item = data["items"][0]
             # שליפת כמות הצפיות
-            view_count = int(item["statistics"].get("viewCount", 0))
+            # view_count = int(item["statistics"].get("viewCount", 0))
+            view_count = int(item.get("statistics", {}).get("viewCount", 0))
 
             return view_count
 
@@ -339,6 +341,110 @@ def update_forecast_in_google_sheets(forcast_df, FILE_ID_FORCAST_2027, SERVICE_A
                 break
 
     logging.info(f"Update complete! Updated {updates_count} rows in Google Sheets.")
+
+import random
+import time
+
+
+def _execute_with_backoff(func, *args, max_retries=6, **kwargs):
+  for attempt in range(max_retries):
+    try:
+      return func(*args, **kwargs)
+    except gspread.exceptions.APIError as e:
+      status_code = getattr(getattr(e, "response", None), "status_code", None)
+      if status_code not in (429, 500, 502, 503, 504) or attempt == max_retries - 1:
+        raise
+      sleep_seconds = min(2**attempt + random.uniform(0, 1), 60)
+      logging.warning(
+          f"Google Sheets API {status_code}; retrying in {sleep_seconds:.2f}s"
+          f" (attempt {attempt + 1}/{max_retries})"
+      )
+      time.sleep(sleep_seconds)
+
+
+def update_forecast_in_google_sheets(
+    forcast_df,
+    FILE_ID_FORCAST_2027,
+    SERVICE_ACCOUNT_INFO,
+    SCOPES,
+    USER_TO_IMPERSONATE,
+):
+  gc = get_authorized_gspread(
+      SERVICE_ACCOUNT_INFO, SCOPES, USER_TO_IMPERSONATE
+  )
+  sh = _execute_with_backoff(gc.open_by_key, FILE_ID_FORCAST_2027)
+  worksheet = sh.get_worksheet(0)
+
+  data = _execute_with_backoff(worksheet.get_all_values)
+  if not data or len(data) < 2:
+    logging.info("Error: No data in sheet.")
+    return
+
+  headers = [str(h).strip().replace("\n", " ") for h in data[1]]
+  yt_col_idx = next(
+      (i for i, h in enumerate(headers) if "לינק ל-Youtube" in h), None
+  )
+
+  if yt_col_idx is None:
+    logging.info("Error: 'לינק ל-Youtube' column not found in the header row!")
+    return
+
+  target_columns = ["כמות צפיות:"]
+  col_indices = {
+      col: headers.index(col) + 1 for col in target_columns if col in headers
+  }
+
+  # בניית אינדקס מהיר של לינק -> רשימת מספרי שורות בגיליון (מניעת סריקה כפולה)
+  link_to_rows = {}
+  for r_idx, sheet_row in enumerate(data[2:], start=3):
+    sheet_yt_link = (
+        str(sheet_row[yt_col_idx]).strip() if len(sheet_row) > yt_col_idx else ""
+    )
+    if sheet_yt_link:
+      link_to_rows.setdefault(sheet_yt_link, []).append(r_idx)
+
+  cells_to_update = []
+  updated_rows = set()
+
+  for _, row in forcast_df.iterrows():
+    df_yt_col_name = (
+        "לינק ל-Youtube" if "לינק ל-Youtube" in row else "לינק ליוטיוב"
+    )
+    raw_link = row.get(df_yt_col_name)
+    yt_link_df = str(raw_link).strip() if pd.notna(raw_link) else ""
+
+    if yt_link_df in ("", "nan", "None", "X"):
+      continue
+
+    matching_rows = link_to_rows.get(yt_link_df)
+    if not matching_rows:
+      continue
+
+    for r_idx in matching_rows:
+      row_had_update = False
+      for col_name in target_columns:
+        if (
+            col_name in row
+            and col_name in col_indices
+            and pd.notna(row[col_name])
+        ):
+          val = str(row[col_name])
+          c_idx = col_indices[col_name]
+          cells_to_update.append(gspread.Cell(r_idx, c_idx, val))
+          row_had_update = True
+
+      if row_had_update:
+        updated_rows.add(r_idx)
+        logging.info(f"Queued update for row {r_idx}! Link: {yt_link_df}")
+
+  if cells_to_update:
+    _execute_with_backoff(worksheet.update_cells, cells_to_update)
+
+  logging.info(
+      f"Update complete! Updated {len(updated_rows)} rows ({len(cells_to_update)}"
+      " cells) in Google Sheets."
+  )
+
 
 
 def mainn():
